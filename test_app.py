@@ -5,11 +5,25 @@ from streamlit.testing.v1 import AppTest
 
 
 class TestApp(unittest.TestCase):
+    def test_displayed_changes(self):
+        app = AppTest.from_file(str(Path(__file__).with_name("APP.py")), default_timeout=20).run()
+        app.number_input[0].set_value(5.0).run()
+        self.assertEqual(app.metric[0].value, "1.93%")
+        notes = ' '.join(c.value for c in app.caption)
+        self.assertIn("+0.026 pp", notes)
+        self.assertIn("+0.274 pp", notes)
+        self.assertIn("MLP-Fig6-20260323", notes)
+        for psa, score in [(65.0, "49.02%"), (66.0, "50.09%"), (158.0, "98.06%")]:
+            app.number_input[0].set_value(psa).run()
+            self.assertEqual(app.metric[0].value, score)
+            self.assertFalse(app.exception)
+        self.assertNotIn("+1 ng/mL", ' '.join(c.value for c in app.caption))
+
     def test_score_and_warnings(self):
         app = AppTest.from_file(str(Path(__file__).with_name("APP.py")), default_timeout=20).run()
         self.assertFalse(app.exception)
-        self.assertEqual(app.metric[0].value, "2.26%")
-        for button, expected in [(2, "78.16%"), (1, "2.98%"), (0, "2.26%")]:
+        self.assertEqual(app.metric[0].value, "1.29%")
+        for button, expected in [(2, "65.67%"), (1, "2.20%"), (0, "1.29%")]:
             app.button[button].click().run()
             self.assertFalse(app.exception)
             self.assertEqual(app.metric[0].value, expected)
@@ -23,7 +37,7 @@ class TestApp(unittest.TestCase):
         app.button[2].click().run()
         app.selectbox[0].select("中文").run()
         self.assertFalse(app.exception)
-        self.assertEqual(app.metric[0].value, "78.16%")
+        self.assertEqual(app.metric[0].value, "65.67%")
         self.assertIn("高于", app.metric[1].value)
         app.number_input[0].set_value(None).run()
         self.assertFalse(app.exception)

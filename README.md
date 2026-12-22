@@ -15,17 +15,25 @@ The source extraction for the legacy field `CK_MB` selected creatine kinase (tot
 The model retains the original numerical scale. The assay mapping and observation timing
 require review. Do not use CK-MB values or apply this demonstration to patients.
 
-## Implementation
+## Model provenance
 
-The revised analysis used a stratified 70/30 split (seed 197), a training-only
-StandardScaler, a 64-unit ReLU hidden layer and a logistic output. The estimator was
-reconstructed from the fixed settings before bootstrap resampling. Training AUROC and
-test Brier score were checked against the archived analysis. The deployed forward pass
-was compared with scikit-learn on all 1,071 input rows. Model reconstruction and
-software checks do not constitute independent clinical validation.
+The active model is the author's saved March 23 MLP corresponding to the
+Figure 6 SHAP analysis. All 385 weights and biases are exported unchanged.
+This file was saved after bootstrap refitting. Table 2 and the ROC analysis
+used predictions cached before that refit. Table 2 performance therefore
+does not describe the deployed artifact.
 
-`mlp.json` contains weights, biases and aggregate input parameters. Each prediction
-uses the same feature order and training means and scales. For four features,
-`predictor.py` evaluates all 16 subsets relative to one reference vector of training
-medians. The contributions sum to the difference from that reference on the
-positive-class probability scale. No study spreadsheet is required.
+The app applies the training-only StandardScaler from the stratified 70/30
+split with seed 197 before the ReLU layer and logistic output. Predictions
+were checked against the archived scikit-learn classifier on 1,071 rows.
+The score changes for +0.1 and +1 ng/mL are direct differences in model
+output, holding the other inputs fixed. The decision rule remains 0.50.
+
+## Feature importance
+
+The overall mean absolute SHAP values were verified locally against the
+archived Figure 6 analysis using its weighted background. Only the four
+summary values are included. For individual synthetic examples the
+waterfall uses the training medians as one reference, with all 16 feature
+subsets enumerated. This different background changes the explanation,
+without changing the MLP score. No study spreadsheet is required.

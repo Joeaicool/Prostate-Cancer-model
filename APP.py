@@ -2,7 +2,8 @@
 import plotly.graph_objects as go
 import streamlit as st
 
-from predictor import BOUNDS, CUTOFF, FEATURES, REFERENCE, VERSION, explain, predict
+from predictor import (BOUNDS, CUTOFF, FEATURES, GLOBAL_SHAP, REFERENCE,
+                       VERSION, explain, predict, psa_response)
 
 st.set_page_config(page_title="Prostate cancer | Research model", layout="centered")
 st.markdown("""<style>
@@ -32,6 +33,9 @@ with header:
     st.markdown('<div class="eyebrow">HENGZHOU &nbsp; / &nbsp; MLP &nbsp; · &nbsp; '
                 + tr("RESEARCH ONLY", "仅限科研") + '</div>', unsafe_allow_html=True)
 st.title(tr("Prostate cancer model in BPH", "前列腺增生人群的前列腺癌研究模型"))
+st.caption(tr(
+    "Original saved MLP · Figure 6 weights. Table 2 used an earlier fit.",
+    "原始存档 MLP · 采用论文图 6 对应的权重。表 2 使用的是自助抽样前的权重。"))
 st.write(tr(
     "Explore how four study variables affect the model score for a prostate cancer record "
     "in men initially labelled with benign prostatic hyperplasia (BPH).",
@@ -83,15 +87,53 @@ with st.container(border=True):
     st.caption(tr("The study used a 50% cutoff for classification only. It has no clinical action attached.",
                   "研究按未四舍五入的评分是否达到 50% 分类。该分界值没有临床处置含义。"))
 
+    psa = values["tPSA"]
+    changes = []
+    for step in (0.1, 1.0):
+        target = round(psa + step, 10)
+        if target <= BOUNDS["tPSA"][1]:
+            new_score = predict({**values, "tPSA": target})
+            delta = 100 * (new_score - score)
+            changes.append(f"+{step:g} ng/mL → {new_score:.3%} ({delta:+.3f} "
+                           + tr("pp", "个百分点") + ")")
+    if changes:
+        st.write(tr("**Changing only tPSA**", "**只改变 tPSA**"))
+        st.caption("　 · 　".join(changes))
+        st.caption(tr("One click on the tPSA plus button adds 0.1 ng/mL. pp = percentage points.",
+                      "tPSA 输入框的加号每次增加 0.1 ng/mL，括号中为评分的绝对变化。"))
+
+names = ["tPSA", tr("Total CK", "总 CK"), "LDH", "RBC"]
+with st.expander(tr("tPSA response curve and study feature importance", "tPSA 评分曲线与论文特征重要性")):
+    st.caption(tr("The other three inputs stay fixed. The dot marks the current example.",
+                  "其余三项保持不变，圆点为当前模拟输入。"))
+    grid, scores = psa_response(values)
+    curve = go.Figure(go.Scatter(
+        x=grid, y=100 * scores, mode="lines", line={"color": "#087F75", "width": 3},
+        hovertemplate="tPSA %{x:.2f}<br>%{y:.3f}%<extra></extra>"))
+    curve.add_hline(y=CUTOFF * 100, line_dash="dot", line_color="#98A5AD")
+    curve.add_scatter(x=[psa], y=[100 * score], mode="markers",
+                      marker={"color": "#D36B32", "size": 11},
+                      hovertemplate="tPSA %{x:.2f}<br>%{y:.3f}%<extra></extra>")
+    curve.update_layout(height=260, margin=dict(l=5, r=10, t=10, b=10), showlegend=False,
+                        xaxis_title="tPSA (ng/mL)", yaxis_ticksuffix="%", yaxis_range=[0, 101])
+    st.plotly_chart(curve, width="stretch", config={"displayModeBar": False})
+    st.write(tr("**Figure 6 · Global feature importance**", "**图 6 · 总体特征重要性**"))
+    order = GLOBAL_SHAP.argsort()[::-1]
+    st.table({tr("Feature", "指标"): [names[i] for i in order],
+              tr("Mean |SHAP|", "平均绝对 SHAP 值"): [f"{GLOBAL_SHAP[i]:.6f}" for i in order]})
+    st.caption(tr(
+        "These averages describe the magnitude of contributions across the study test set. "
+        "The score change for a 1 ng/mL increase depends on the starting values.",
+        "以上为研究测试集各特征贡献绝对值的平均数。tPSA 每增加 1 ng/mL，评分变化取决于起点和其他输入。"))
+
 st.subheader(tr("How the inputs change the score", "各项输入如何改变评分"))
 base = predict(dict(zip(FEATURES, REFERENCE)))
 phi = explain(values)
-names = ["tPSA", tr("Total CK", "总 CK"), "LDH", "RBC"]
 start, end = tr("Reference", "参考"), tr("Score", "评分")
 st.caption(tr(
-    "Exact SHAP contributions relative to the training medians. Changes are in percentage "
+    "This example uses the training medians as a single SHAP reference. Figure 6 used a different background. Changes are in percentage "
     "points. The chart explains the model output only.",
-    "以训练集各项中位数为参考，精确计算 SHAP 贡献。变化量以百分点表示，仅解释模型输出。"))
+    "本例用训练集各项中位数作单一参考，与图 6 的背景分布不同。变化量以百分点表示，仅解释模型输出。"))
 fig = go.Figure(go.Waterfall(
     x=[start, *names, end], y=[base * 100, *(phi * 100), 0],
     measure=["absolute", *(["relative"] * 4), "total"],
