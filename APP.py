@@ -2,7 +2,7 @@
 import plotly.graph_objects as go
 import streamlit as st
 
-from predictor import (BOUNDS, CUTOFF, FEATURES, GLOBAL_SHAP, REFERENCE,
+from figure6_mlp import (BOUNDS, CUTOFF, FEATURES, GLOBAL_SHAP, REFERENCE,
                        VERSION, explain, predict, psa_response)
 
 st.set_page_config(page_title="Prostate cancer | Research model", layout="centered")

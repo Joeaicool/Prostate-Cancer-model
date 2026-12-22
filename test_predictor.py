@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from predictor import CUTOFF, FEATURES, REFERENCE, explain, predict, psa_response, GLOBAL_SHAP
+from figure6_mlp import CUTOFF, FEATURES, REFERENCE, explain, predict, psa_response, GLOBAL_SHAP
 
 
 def example(psa):
