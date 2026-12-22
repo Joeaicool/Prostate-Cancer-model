@@ -12,10 +12,10 @@ screening, benign tumors, past history and postoperative records. Histology and
 follow-up times are unverified. The output cannot establish personal cancer risk,
 diagnosis, grade, prognosis or treatment. It must not be used to rule out disease.
 
-Enter four simulated values from the same initial visit. The paper calls the
-marker CK-MB and the training column is named `CK_MB`. The hospital extraction
-query uses creatine kinase terms without an explicit MB designation. The input
-retains the source column name with an unverified assay notice. Confirm the
+Enter four simulated values from the same initial visit. The CK-MB label follows
+the paper's terminology for the training column `CK_MB`. The archived hospital
+query uses creatine kinase terms without an explicit MB designation. The label
+change does not alter the original measurements, scale or weights. Confirm the
 laboratory test code and unit before interpreting this field. All fields must be
 present and within the development ranges.
 

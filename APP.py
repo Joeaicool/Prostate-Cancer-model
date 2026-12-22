@@ -75,7 +75,7 @@ with st.container(horizontal=True):
         st.button(f"tPSA = {example:g}", on_click=load_example, args=(example,), width="stretch",
                   help=tr("载入四项模拟值", "Load four synthetic inputs"))
 
-labels = ["tPSA (ng/mL)", tr("CK_MB（项目待核实）", "CK_MB (assay unverified)"), "LDH", "RBC"]
+labels = ["tPSA (ng/mL)", "CK-MB", "LDH", "RBC"]
 precision = {"tPSA": 3, "CK_MB": 2, "LDH": 2, "RBC": 3}
 values = {}
 for i, (key, label) in enumerate(zip(FEATURES, labels)):

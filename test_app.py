@@ -27,9 +27,9 @@ class TestApp(unittest.TestCase):
             self.assertNotIn(text, visible)
 
     def test_assay_label_and_removed_caption(self):
-        for language, field in [("中文", "CK_MB（项目待核实）"), ("English", "CK_MB (assay unverified)")]:
+        for language in ("中文", "English"):
             self.app.selectbox[0].select(language).run()
-            self.assertIn(field, self.app.number_input[1].label)
+            self.assertEqual(self.app.number_input[1].label, "CK-MB  (15–2492)")
             captions = " ".join(n.value for n in self.app.caption)
             for old in ("适用于初诊前列腺增生", "按回车更新结果", "请填总 CK",
                         "For research in men initially", "Enter total CK", "Press Enter to update"):
