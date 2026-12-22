@@ -1,9 +1,6 @@
-"""Streamlit checks with synthetic inputs only."""
+"""Streamlit regression tests with synthetic values only."""
 from pathlib import Path
 import unittest
-from unittest.mock import patch
-
-import numpy as np
 
 from streamlit.testing.v1 import AppTest
 
@@ -14,77 +11,65 @@ class TestApp(unittest.TestCase):
 
     def results(self):
         self.assertFalse(self.app.exception)
-        return [node.value for node in self.app.markdown if 'role="status"' in node.value]
+        return [n.value for n in self.app.markdown if 'role="status"' in n.value]
 
-    def check_result(self, verdict, probability):
+    def check_result(self, verdict, probability, phrase):
         cards = self.results()
         self.assertEqual(len(cards), 1)
-        self.assertIn(f"<strong>{verdict}</strong>", cards[0])
-        self.assertIn(f"<b>{probability}</b>", cards[0])
-        self.assertEqual(cards[0].count("%"), 1)
+        card = cards[0]
+        self.assertIn(f"<strong>{verdict}</strong>", card)
+        self.assertIn(f"<b>{probability}</b>", card)
+        self.assertIn(phrase, card)
+        self.assertEqual(card.count("%"), 1)
         self.assertFalse(self.app.expander or self.app.table or self.app.get("plotly_chart"))
-        content = " ".join(n.value for n in [*self.app.markdown, *self.app.caption])
-        for text in ("SHAP", "50% cutoff", "研究分界值", "个百分点", "Changing only"):
-            self.assertNotIn(text, content)
+        visible = " ".join(n.value for n in [*self.app.markdown, *self.app.caption])
+        for text in ("SHAP", "50% cutoff", "研究分界值", "个百分点", "模型提示", "模型显示", "模型未提示"):
+            self.assertNotIn(text, visible)
 
     def test_examples_and_language(self):
         app = self.app
-        self.check_result("模型未提示高风险", "1.29%")
-        for i, text, p in [(3, "模型提示高风险", "65.67%"), (2, "模型未提示高风险", "4.80%"),
-                           (1, "模型未提示高风险", "2.20%"), (0, "模型未提示高风险", "1.29%")]:
+        self.check_result("低风险", "3.64%", "低于 4")
+        for i, text, p, note in [(4, "高风险", "86.36%", "超过 20"),
+                                 (3, "高风险", "11.18%", "超过灰区上限"),
+                                 (2, "低风险", "6.55%", "请重视"),
+                                 (1, "低风险", "4.54%", "处于灰区"),
+                                 (0, "低风险", "3.64%", "低于 4")]:
             app.button[i].click().run()
-            self.check_result(text, p)
+            self.check_result(text, p, note)
+        self.assertIn("个人患癌概率", app.info[0].value)
         app.number_input[0].set_value(10.1).run()
         app.selectbox[0].select("English").run()
-        self.check_result("Model did not flag high risk", "3.78%")
-        self.assertIn("above the gray zone", app.warning[0].value)
+        self.check_result("Low risk", "5.83%", "above the gray zone")
         app.button[3].click().run()
-        self.check_result("Model flags high risk", "65.67%")
-        app.number_input[2].set_value(120.98).run()
-        self.check_result("Model did not flag high risk", "35.28%")
+        self.check_result("High risk", "11.18%", "Interpretation")
         app.selectbox[0].select("中文").run()
-        self.check_result("模型未提示高风险", "35.28%")
+        self.check_result("高风险", "11.18%", "结果分析")
 
-    def test_gray_zone_and_elevated_psa_are_separate_from_predictions(self):
+    def test_gray_zone_inclusive_and_high_tpsa(self):
         app = self.app
-        for psa, band, score in [(3.99, None, "1.69%"), (4.0, "处于灰区", "1.69%"),
-                                 (10.0, "处于灰区", "3.73%"), (10.001, "超过灰区上限", "3.73%"),
-                                 (12.0, "超过灰区上限", "4.80%")]:
+        for psa, band, score in [(3.999, "低于 4", "4.06%"), (4.0, "处于灰区", "4.06%"),
+                                 (10.0, "处于灰区", "5.79%"), (10.001, "超过灰区上限", "5.79%")]:
             app.number_input[0].set_value(psa).run()
-            self.check_result("模型未提示高风险", score)
-            self.assertEqual(len(app.warning), int(band is not None))
-            if band:
-                self.assertIn(band, app.warning[0].value)
-        app.number_input[0].set_value(80.0).run()
-        self.assertIn("超过灰区上限", app.warning[0].value)
-        self.check_result("模型提示高风险", "65.67%")
+            self.check_result("低风险", score, band)
+        app.number_input[0].set_value(21.0).run()
+        self.check_result("高风险", "12.02%", "超过 20")
+        app.number_input[2].set_value(120.0).run()
+        self.check_result("低风险", "8.47%", "请重视")
 
-    def test_cutoff_does_not_use_rounded_percent(self):
-        for psa, flag, score in [(65.91, False, "49.99%"), (65.916, False, "&lt;50.00%"),
-                                 (65.92, True, "50.00%"), (66.0, True, "50.09%")]:
-            self.app.number_input[0].set_value(psa).run()
-            self.check_result("模型提示高风险" if flag else "模型未提示高风险", score)
-
-    def test_archived_predict_behavior_at_an_exact_tie(self):
-        # Verified with the saved MLP's own label decoder. These are simulated
-        # raw probabilities for a boundary that may never occur in real inputs.
-        for raw, flag in [(np.nextafter(0.5, 0), False), (0.5, False),
-                          (np.nextafter(0.5, 1), True)]:
-            with patch("figure6_mlp.predict", return_value=raw):
-                self.app.run()
-                self.check_result("模型提示高风险" if flag else "模型未提示高风险",
-                                  "&lt;50.00%" if raw < .5 else "50.00%")
+    def test_score_rounding_near_cutoff(self):
+        self.app.number_input[0].set_value(16.930).run()
+        self.check_result("低风险", "8.9896%", "请重视")
+        self.app.number_input[0].set_value(16.931).run()
+        self.check_result("高风险", "8.9903%", "结果分析")
 
     def test_invalid_or_empty_values_hide_prior_result(self):
         app = self.app
-        app.button[3].click().run()
-        self.check_result("模型提示高风险", "65.67%")
-        for idx, value in [(1, 10.0), (0, 159.0), (3, None)]:
+        for idx, value in [(1, 10.), (0, 159.), (3, None), (2, 1720.)]:
+            app.button[4].click().run()
+            self.check_result("高风险", "86.36%", "超过 20")
             app.number_input[idx].set_value(value).run()
             self.assertFalse(self.results())
             self.assertTrue(app.warning if value is None else app.error)
-            app.button[0].click().run()
-            self.check_result("模型未提示高风险", "1.29%")
 
 
 if __name__ == "__main__":
