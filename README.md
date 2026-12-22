@@ -7,7 +7,16 @@ Run `python -m unittest -v` for prediction and Streamlit regression tests.
 
 The Chinese and English views show the general MLP's high-risk flag and a
 single percentage for the positive class, a prostate cancer record in the study data.
-The score is classified before rounding, with scores of at least 0.50 flagged.
+Classification follows the archived binary MLP's default `predict()` convention,
+as in the original application.
+The higher of the two class probabilities wins before rounding. Exact ties
+go to class 0, so only a raw positive-class probability above 0.50 is flagged.
+
+The [metrics script](https://github.com/Joeaicool/python-code-backup/blob/65a1644edbc9556a51696175335eddc2be71718f/code.py#L110-L133)
+uses `>= 0.50` when calculating sensitivity, specificity, accuracy and F1.
+The two rules agree on all 1,071 archived scores. The previous app's cutoff
+is retained in the export as evaluation metadata and for formatting only.
+The paper does not designate an optimized clinical cutoff.
 This is a research classification. It cannot diagnose or exclude disease,
 determine cancer grade or establish future risk.
 

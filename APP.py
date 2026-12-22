@@ -1,4 +1,5 @@
 """Bilingual research demonstration for synthetic examples only."""
+import numpy as np
 import streamlit as st
 
 from figure6_mlp import BOUNDS, CUTOFF, FEATURES, predict
@@ -93,7 +94,9 @@ elif psa > 10.0:
     st.warning(tr("**tPSA 升高，已超过灰区上限（10 ng/mL）。**",
                   "**tPSA is above the gray zone (>10 ng/mL).**"))
 
-flagged = score >= CUTOFF
+# Match the saved binary MLP's predict() in class order [0, 1]. A tie
+# belongs to class 0. The analysis cutoff only affects display rounding.
+flagged = np.argmax((1.0 - score, score)) == 1
 verdict = (tr("模型提示高风险", "Model flags high risk") if flagged else
            tr("模型未提示高风险", "Model did not flag high risk"))
 label = tr("前列腺癌预测概率", "Predicted probability of prostate cancer")
@@ -105,5 +108,6 @@ st.markdown(f"""
 """, unsafe_allow_html=True)
 
 st.caption(tr("检验项目及随访时间仍需核实。", "Assay mapping and follow-up timing require review.")
-           + "  ·  [Liang et al. (2026)](https://doi.org/10.1186/s12911-026-03623-w)")
+           + "  ·  [Liang et al. (2026)](https://doi.org/10.1186/s12911-026-03623-w)"
+           + tr("  ·  图 6 存档模型", "  ·  Archived Figure 6 model"))
 st.caption("Sheng Liang  ·  Hengzhou City People's Hospital, Guangxi, China")

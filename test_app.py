@@ -1,6 +1,9 @@
 """Streamlit checks with synthetic inputs only."""
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+
+import numpy as np
 
 from streamlit.testing.v1 import AppTest
 
@@ -61,6 +64,16 @@ class TestApp(unittest.TestCase):
                                  (65.92, True, "50.00%"), (66.0, True, "50.09%")]:
             self.app.number_input[0].set_value(psa).run()
             self.check_result("模型提示高风险" if flag else "模型未提示高风险", score)
+
+    def test_archived_predict_behavior_at_an_exact_tie(self):
+        # Verified with the saved MLP's own label decoder. These are simulated
+        # raw probabilities for a boundary that may never occur in real inputs.
+        for raw, flag in [(np.nextafter(0.5, 0), False), (0.5, False),
+                          (np.nextafter(0.5, 1), True)]:
+            with patch("figure6_mlp.predict", return_value=raw):
+                self.app.run()
+                self.check_result("模型提示高风险" if flag else "模型未提示高风险",
+                                  "&lt;50.00%" if raw < .5 else "50.00%")
 
     def test_invalid_or_empty_values_hide_prior_result(self):
         app = self.app
