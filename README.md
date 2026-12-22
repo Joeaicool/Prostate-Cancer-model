@@ -5,11 +5,18 @@ Run `python -m unittest -v` for prediction and Streamlit regression tests.
 
 ## What the calculator shows
 
-The general multilayer perceptron (MLP) outputs the score of class 1, a prostate cancer record
-in the study data. The threshold of 0.50 reproduces the study classification rule.
-No individual risk, disease grade, future time horizon or treatment decision is established.
-For tPSA from 4 through 10 ng/mL the interface displays an additional uncertainty warning.
-The study context is described in [Liang et al.](https://doi.org/10.1186/s12911-026-03623-w).
+The Chinese and English views show the general MLP's high-risk flag and a
+single percentage for the positive class, a prostate cancer record in the study data.
+The score is classified before rounding, with scores of at least 0.50 flagged.
+This is a research classification. It cannot diagnose or exclude disease,
+determine cancer grade or establish future risk.
+
+The gray zone includes **both 4 and 10 ng/mL**. The app warns of uncertainty
+there and separately flags tPSA above 10 ng/mL. Neither message changes the
+model, score or classification. The [study](https://doi.org/10.1186/s12911-026-03623-w)
+evaluated gray-zone classifiers separately by cross-validation. Its Table 3
+does not supply a deployed subgroup model or an automatic high-risk rule above 10.
+The streamlined interface omits the explanation plots from the original publication.
 
 The source extraction for the legacy field `CK_MB` selected creatine kinase (total CK).
 The model retains the original numerical scale. The assay mapping and observation timing
@@ -26,14 +33,5 @@ does not describe the deployed artifact.
 The app applies the training-only StandardScaler from the stratified 70/30
 split with seed 197 before the ReLU layer and logistic output. Predictions
 were checked against the archived scikit-learn classifier on 1,071 rows.
-The score changes for +0.1 and +1 ng/mL are direct differences in model
-output, holding the other inputs fixed. The decision rule remains 0.50.
-
-## Feature importance
-
-The overall mean absolute SHAP values were verified locally against the
-archived Figure 6 analysis using its weighted background. Only the four
-summary values are included. For individual synthetic examples the
-waterfall uses the training medians as one reference, with all 16 feature
-subsets enumerated. This different background changes the explanation,
-without changing the MLP score. No study spreadsheet is required.
+The tPSA and RBC fields use three decimals and CK and LDH use two, preserving
+the precision of the archived inputs. No study spreadsheet is required to run the app.
