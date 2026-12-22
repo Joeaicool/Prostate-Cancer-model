@@ -1,9 +1,3 @@
-streamlit
-numpy
-pandas
-scikit-learn
-matplotlib
-shap
-plotly
-joblib
-openpyxl
+streamlit>=1.52,<2
+numpy>=1.26,<3
+plotly>=5.24,<7

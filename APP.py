@@ -1,321 +1,112 @@
-import streamlit as st
-import joblib
-import numpy as np
-import pandas as pd
-import shap
-import matplotlib.pyplot as plt
+"""Streamlit demonstration. Use synthetic inputs only."""
 import plotly.graph_objects as go
+import streamlit as st
 
-# =========================
-# Page config
-# =========================
-st.set_page_config(
-    page_title="Explainable ML Model for High-Risk Prostate Cancer Progression Prediction",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
+from predictor import BOUNDS, CUTOFF, FEATURES, REFERENCE, VERSION, explain, predict
 
-# =========================
-# Custom SCI-style CSS
-# =========================
-st.markdown("""
-<style>
-    .main {
-        background-color: #f6f9fc;
-    }
-    .block-container {
-        padding-top: 1.2rem;
-        padding-bottom: 1rem;
-    }
-    .title-box {
-        background: linear-gradient(90deg, #0f4c81 0%, #1b6ca8 100%);
-        padding: 1rem 1.2rem;
-        border-radius: 12px;
-        color: white;
-        margin-bottom: 1rem;
-    }
-    .subtitle-box {
-        background: white;
-        padding: 0.8rem 1rem;
-        border-radius: 10px;
-        border-left: 5px solid #1b6ca8;
-        margin-bottom: 1rem;
-    }
-    .card {
-        background: white;
-        padding: 0.8rem 1rem;
-        border-radius: 10px;
-        border: 1px solid #e5edf5;
-        margin-bottom: 0.8rem;
-    }
-    .footer {
-        margin-top: 1.5rem;
-        padding-top: 0.6rem;
-        border-top: 1px solid #dbe5f0;
-        color: #4a6072;
-        font-size: 0.9rem;
-    }
-</style>
-""", unsafe_allow_html=True)
+st.set_page_config(page_title="Prostate cancer | Research model", layout="centered")
+st.markdown("""<style>
+  .block-container {padding-top: 3.5rem; max-width: 54rem;}
+  .eyebrow {font-size: .8rem; font-weight: 700; letter-spacing: .12em; color: #198582;}
+  h1 {font-size: 2.05rem !important;}
+</style>""", unsafe_allow_html=True)
 
-# =========================
-# Header
-# =========================
-st.markdown(
-    """
-    <div class="title-box">
-        <h2 style="margin:0;">Explainable ML Model for High-Risk Prostate Cancer Progression Prediction</h2>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+header, language = st.columns([3, 1])
+with language:
+    zh = st.selectbox("Language", ["English", "中文"], label_visibility="collapsed") == "中文"
 
-st.markdown(
-    """
-    <div class="subtitle-box">
-    <b>Clinical Objective:</b> Predict individual future risk of progression to 
-    <b>high-risk prostate cancer</b> (positive class = 1) using explainable machine learning.
-    <br><br>
-    <i>Note: The Random Forest (RF) model is highly recommended for patients with tPSA falling into the diagnostic gray zone (4.0 - 10.0 ng/mL).</i>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
 
-# Hero image (确保目录下有这张图，没有的话会忽略)
+def tr(en, cn):
+    return cn if zh else en
+
+
+def load_example(psa):
+    for name, v in zip(FEATURES, [psa, 108.0, 203.0, 4.39]):
+        st.session_state[name] = v
+
+
+if not any(k in st.session_state for k in FEATURES):
+    load_example(2.0)
+
+with header:
+    st.markdown('<div class="eyebrow">HENGZHOU &nbsp; / &nbsp; MLP &nbsp; · &nbsp; '
+                + tr("RESEARCH ONLY", "仅限科研") + '</div>', unsafe_allow_html=True)
+st.title(tr("Prostate cancer model in BPH", "前列腺增生人群的前列腺癌研究模型"))
+st.write(tr(
+    "Explore how four study variables affect the model score for a prostate cancer record "
+    "in men initially labelled with benign prostatic hyperplasia (BPH).",
+    "演示四个变量如何影响模型评分。研究对象为初始记录为良性前列腺增生的男性，阳性标签表示有前列腺癌记录。"))
+st.info(tr(
+    "Use synthetic values only. The source CK label and observation timing are under review. "
+    "This score cannot establish a diagnosis, cancer grade or future risk.",
+    "仅使用模拟值。原始肌酸激酶项目标注及观察时间仍需核实。评分不能用于诊断、肿瘤分级或预测未来风险。"))
+
+st.subheader(tr("Try an example", "选择模拟示例"))
+for box, psa in zip(st.columns(3), [2.0, 6.0, 80.0]):
+    box.button(f"tPSA = {psa:g}", on_click=load_example, args=(psa,), width="stretch")
+st.caption(tr(
+    "Edit any field and press Enter to recalculate. Ranges reflect the study data. "
+    "The source query selected total CK despite the CK_MB field name. Do not enter CK-MB.",
+    "修改任一数值后按回车即可重算。括号内为研究数据范围。原字段名为 CK_MB，但源查询提取的是总 CK，请勿填入 CK-MB。"))
+
+labels = ["tPSA (ng/mL)", tr("Total CK · study scale", "总 CK · 研究原值"),
+          tr("LDH · study scale", "LDH · 研究原值"), tr("RBC · study scale", "RBC · 研究原值")]
+values = {}
+for i, (key, label) in enumerate(zip(FEATURES, labels)):
+    if i % 2 == 0:
+        pair = st.columns(2)
+    lo, hi = BOUNDS[key]
+    values[key] = pair[i % 2].number_input(
+        f"{label}  ({lo:g}–{hi:g})", key=key, value=None,
+        step=(0.1, 1.0, 1.0, 0.01)[i], format="%.2f")
+
+if any(x is None for x in values.values()):
+    st.warning(tr("Enter all four values to see a score.", "请填齐四项数值后查看评分。"))
+    st.stop()
+if 4.0 <= values["tPSA"] <= 10.0:
+    st.warning(tr(
+        "PSA gray zone (4–10 ng/mL). Positive cases were scarce in this subgroup. "
+        "The score is exploratory and unreliable for individual decisions.",
+        "PSA 灰区（4–10 ng/mL）。研究中该组阳性例数很少，结果仅供探索，不能用于个体决策。"))
 try:
-    st.image("prostate_cancer_banner.jpg", caption="High-Risk Prostate Cancer Progression", use_column_width=True)
-except:
-    pass
+    score = predict(values)
+except ValueError:
+    st.error(tr("Check the study ranges above. No score was calculated.",
+                "请核对各项研究范围，超出范围时不计算评分。"))
+    st.stop()
 
-# =========================
-# Setup Models and Data
-# =========================
-# 定义模型路径字典
-MODEL_DICT = {
-    "Random Forest (RF) - Recommended for PSA Gray Zone (4-10)": "RF_best.pkl",
-    "Multilayer Perceptron (MLP)": "MLP_best.pkl"
-}
+with st.container(border=True):
+    left, right = st.columns(2)
+    left.metric(tr("MLP score · class 1", "MLP 评分 · 阳性类别"), f"{score:.2%}")
+    side = (tr("At or above", "达到或高于") if score >= CUTOFF else tr("Below", "低于"))
+    right.metric(tr("Study cutoff", "研究分界值"), f"{side} {CUTOFF:.0%}")
+    st.caption(tr("The study used a 50% cutoff for classification only. It has no clinical action attached.",
+                  "研究按未四舍五入的评分是否达到 50% 分类。该分界值没有临床处置含义。"))
 
-DATA_FILE = "Final_Cleaned_Data.xlsx"
-TARGET_COL = "status"
-ID_COL = "ID"
-FEATURES = ['tPSA', 'CK_MB', 'LDH', 'RBC']
-
-@st.cache_resource
-def load_model(model_path):
-    # 这里加载模型，如果报错提示找不到，请检查路径是否正确，如 "saved_models/RF_best.pkl"
-    return joblib.load(model_path)
-
-@st.cache_data
-def load_data():
-    return pd.read_excel(DATA_FILE)
-
-df = load_data()
-
-if ID_COL in df.columns:
-    df_feat = df.drop(columns=[TARGET_COL, ID_COL], errors="ignore")
-else:
-    df_feat = df.drop(columns=[TARGET_COL], errors="ignore")
-
-# =========================
-# Model Selection & Input panel
-# =========================
-st.markdown('<div class="card"><b>1. Select Predictive Model</b></div>', unsafe_allow_html=True)
-selected_model_name = st.selectbox(
-    "Choose the machine learning algorithm:",
-    list(MODEL_DICT.keys()),
-    index=0 # 默认选中第一个 (RF)
-)
-current_model_path = MODEL_DICT[selected_model_name]
-model = load_model(current_model_path)
-
-
-st.markdown('<div class="card"><b>2. Patient Feature Input</b></div>', unsafe_allow_html=True)
-
-feature_ranges = {}
-for f in FEATURES:
-    col = df_feat[f]
-    if pd.api.types.is_numeric_dtype(col):
-        mn = float(np.nanmin(col.values))
-        mx = float(np.nanmax(col.values))
-        dv = float(np.nanmedian(col.values))
-        if mn == mx:
-            mx = mn + 1.0
-        feature_ranges[f] = {"type": "numerical", "min": mn, "max": mx, "default": dv}
-    else:
-        opts = [str(x) for x in col.dropna().unique().tolist()] or ["0", "1"]
-        feature_ranges[f] = {"type": "categorical", "options": opts, "default": opts[0]}
-
-left, right = st.columns(2)
-vals = []
-
-for i, (feat, p) in enumerate(feature_ranges.items()):
-    box = left if i % 2 == 0 else right
-    with box:
-        if p["type"] == "numerical":
-            v = st.number_input(
-                f"{feat} ({p['min']:.3f} - {p['max']:.3f})",
-                min_value=float(p["min"]),
-                max_value=float(p["max"]),
-                value=float(p["default"])
-            )
-        else:
-            v = st.selectbox(f"{feat}", p["options"])
-            try:
-                v = float(v)
-            except:
-                pass
-        vals.append(v)
-
-X_input = pd.DataFrame([vals], columns=FEATURES)
-
-# =========================
-# Prediction + Visualization
-# =========================
-if st.button(f"Predict with {selected_model_name.split(' ')[0]}", type="primary", use_container_width=True):
-    
-    # 灰区提醒逻辑
-    tpsa_val = X_input['tPSA'].values[0]
-    if (4.0 <= tpsa_val <= 10.0) and ("MLP" in selected_model_name):
-        st.warning("⚠️ **Clinical Notice:** The patient's tPSA is in the gray zone (4.0 - 10.0 ng/mL). According to our study, the Random Forest (RF) model demonstrates superior discriminative accuracy in this specific cohort. Consider switching to the RF model above.")
-
-    pred = model.predict(X_input)[0]
-    proba_pos = model.predict_proba(X_input)[0][1] * 100 if hasattr(model, "predict_proba") else 0.0
-
-    c1, c2 = st.columns([1, 1])
-
-    with c1:
-        st.markdown('<div class="card"><b>Model Classification</b></div>', unsafe_allow_html=True)
-        if pred == 1:
-            st.error("Predicted outcome: **High risk of progression to prostate cancer**")
-        else:
-            st.success("Predicted outcome: **Lower risk of progression to prostate cancer**")
-
-        st.info(f"Predicted probability of progression to **high-risk prostate cancer**: **{proba_pos:.2f}%**")
-
-    with c2:
-        st.markdown('<div class="card"><b>Risk Gauge</b></div>', unsafe_allow_html=True)
-        fig_gauge = go.Figure(go.Indicator(
-            mode="gauge+number",
-            value=proba_pos,
-            number={"suffix": "%"},
-            title={"text": "Progression Risk Probability"},
-            gauge={
-                "axis": {"range": [0, 100]},
-                "bar": {"color": "#0f4c81"},
-                "steps": [
-                    {"range": [0, 30], "color": "#d4edda"},
-                    {"range": [30, 70], "color": "#fff3cd"},
-                    {"range": [70, 100], "color": "#f8d7da"},
-                ],
-            }
-        ))
-        fig_gauge.update_layout(height=260, margin=dict(l=20, r=20, t=40, b=10))
-        st.plotly_chart(fig_gauge, use_container_width=True)
-
-    st.markdown('<div class="card"><b>Explainability (SHAP)</b></div>', unsafe_allow_html=True)
-
-    try:
-        with st.spinner('Generating explainability plots...'):
-            # 使用 KernelExplainer 兼容所有模型
-            bg = shap.sample(df_feat[FEATURES], min(100, len(df_feat)), random_state=42)
-            explainer = shap.KernelExplainer(model.predict_proba, bg)
-
-            shap_values = explainer.shap_values(X_input, nsamples=200)
-
-            # 统一抽取正类(1)单样本SHAP向量 -> (n_features,)
-            if isinstance(shap_values, list):
-                sv_class1 = np.array(shap_values[1])[0]
-                ev = explainer.expected_value
-                base_class1 = ev[1] if isinstance(ev, (list, np.ndarray)) else float(ev)
-            else:
-                arr = np.array(shap_values)
-                if arr.ndim == 3:
-                    sv_class1 = arr[0, :, 1]
-                elif arr.ndim == 2:
-                    sv_class1 = arr[0]
-                else:
-                    raise ValueError(f"Unexpected SHAP shape: {arr.shape}")
-
-                ev = explainer.expected_value
-                base_class1 = ev[1] if isinstance(ev, (list, np.ndarray)) else float(ev)
-
-            exp = shap.Explanation(
-                values=sv_class1,
-                base_values=base_class1,
-                data=X_input.iloc[0].values,
-                feature_names=FEATURES
-            )
-
-            p1, p2 = st.columns(2)
-
-            with p1:
-                st.markdown("**SHAP Waterfall Plot**")
-                fig_wf = plt.figure(figsize=(8, 4.2), dpi=200)
-                shap.plots.waterfall(exp, max_display=min(10, len(FEATURES)), show=False)
-                st.pyplot(fig_wf, use_container_width=True)
-                plt.close(fig_wf)
-
-            with p2:
-                st.markdown("**SHAP Force Plot**")
-                fig_force = plt.figure(figsize=(8, 4.2), dpi=200)
-                shap.force_plot(
-                    base_class1,
-                    sv_class1,
-                    X_input.iloc[0],
-                    feature_names=FEATURES,
-                    matplotlib=True,
-                    show=False
-                )
-                st.pyplot(fig_force, use_container_width=True)
-                plt.close(fig_force)
-
-            st.markdown("**Feature Contribution Table**")
-            abs_sv = np.abs(sv_class1)
-            total = abs_sv.sum() if abs_sv.sum() != 0 else 1.0
-            pct = abs_sv / total * 100
-
-            contribution_df = pd.DataFrame({
-                "Feature": FEATURES,
-                "Input Value": X_input.iloc[0].values,
-                "SHAP Value": sv_class1,
-                "Direction": ["Increase progression risk" if v > 0 else "Decrease progression risk" for v in sv_class1],
-                "Contribution (%)": pct
-            }).sort_values("Contribution (%)", ascending=False)
-
-            st.dataframe(
-                contribution_df.style.format({
-                    "Input Value": "{:.4f}",
-                    "SHAP Value": "{:.4f}",
-                    "Contribution (%)": "{:.2f}"
-                }),
-                use_container_width=True
-            )
-
-            st.markdown("**Contribution Bar Chart**")
-            fig_bar, ax = plt.subplots(figsize=(9, 4), dpi=220)
-            bar_colors = ["#E53935" if v > 0 else "#1E88E5" for v in contribution_df["SHAP Value"]]
-            ax.barh(contribution_df["Feature"], contribution_df["SHAP Value"], color=bar_colors)
-            ax.axvline(0, color="black", linewidth=1)
-            ax.set_xlabel("SHAP value")
-            ax.set_title("Red: increase progression risk | Blue: decrease progression risk")
-            ax.invert_yaxis()
-            st.pyplot(fig_bar, use_container_width=True)
-            plt.close(fig_bar)
-
-    except Exception as e:
-        st.warning(f"SHAP visualization failed: {e}")
-
-# =========================
-# Footer
-# =========================
-st.markdown(
-    """
-    <div class="footer">
-        <b>Author:</b> Sheng Liang<br>
-        <b>Affiliation:</b> Hengzhou City People's Hospital, Hengzhou, Guangxi, China
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+st.subheader(tr("How the inputs change the score", "各项输入如何改变评分"))
+base = predict(dict(zip(FEATURES, REFERENCE)))
+phi = explain(values)
+names = ["tPSA", tr("Total CK", "总 CK"), "LDH", "RBC"]
+start, end = tr("Reference", "参考"), tr("Score", "评分")
+st.caption(tr(
+    "Exact SHAP contributions relative to the training medians. Changes are in percentage "
+    "points. The chart explains the model output only.",
+    "以训练集各项中位数为参考，精确计算 SHAP 贡献。变化量以百分点表示，仅解释模型输出。"))
+fig = go.Figure(go.Waterfall(
+    x=[start, *names, end], y=[base * 100, *(phi * 100), 0],
+    measure=["absolute", *(["relative"] * 4), "total"],
+    increasing={"marker": {"color": "#C35B30"}}, decreasing={"marker": {"color": "#16837F"}},
+    totals={"marker": {"color": "#32598C"}}, connector={"line": {"color": "#9AA9B8"}},
+    hovertemplate="%{x}  %{y:.4f}<extra></extra>"))
+fig.update_layout(height=275, margin=dict(l=0, r=5, t=10, b=0), yaxis_ticksuffix="%",
+                  showlegend=False, waterfallgap=0.35)
+st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+st.table({
+    tr("Feature", "指标"): names,
+    tr("Reference", "参考值"): [f"{v:g}" for v in REFERENCE],
+    tr("Input", "输入值"): [f"{v:g}" for v in values.values()],
+    tr("Change (pp)", "变化（百分点）"): [f"{v * 100:+.4f}" for v in phi],
+})
+st.caption(tr("Reference score", "参考评分") + f" {base:.2%}  ·  {VERSION}  ·  "
+           "[Liang et al. (2026)](https://doi.org/10.1186/s12911-026-03623-w)")
+st.caption("Sheng Liang  ·  Hengzhou City People's Hospital, Guangxi, China")
