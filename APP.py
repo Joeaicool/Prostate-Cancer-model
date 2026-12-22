@@ -70,15 +70,12 @@ if not any(k in st.session_state for k in FEATURES):
 header.markdown('<div class="eyebrow">HENGZHOU &nbsp; / &nbsp; '
                 + tr("仅限科研模拟", "RESEARCH ONLY") + '</div>', unsafe_allow_html=True)
 st.title(tr("前列腺癌研究 · 风险分层", "Prostate cancer research · Risk groups"))
-st.caption(tr("适用于初诊前列腺增生的研究人群。只输入模拟值，按回车更新结果。请填总 CK，勿填 CK-MB。",
-              "For research in men initially diagnosed with benign prostatic hyperplasia. "
-              "Use synthetic values only. Enter total CK. Do not enter CK-MB. Press Enter to update."))
 with st.container(horizontal=True):
     for example in (2.0, 6.0, 12.0, 20.0, 80.0):
         st.button(f"tPSA = {example:g}", on_click=load_example, args=(example,), width="stretch",
                   help=tr("载入四项模拟值", "Load four synthetic inputs"))
 
-labels = ["tPSA (ng/mL)", tr("总 CK", "Total CK"), "LDH", "RBC"]
+labels = ["tPSA (ng/mL)", tr("CK_MB（项目待核实）", "CK_MB (assay unverified)"), "LDH", "RBC"]
 precision = {"tPSA": 3, "CK_MB": 2, "LDH": 2, "RBC": 3}
 values = {}
 for i, (key, label) in enumerate(zip(FEATURES, labels)):

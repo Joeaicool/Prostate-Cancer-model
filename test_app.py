@@ -26,6 +26,16 @@ class TestApp(unittest.TestCase):
         for text in ("SHAP", "50% cutoff", "研究分界值", "个百分点", "模型提示", "模型显示", "模型未提示"):
             self.assertNotIn(text, visible)
 
+    def test_assay_label_and_removed_caption(self):
+        for language, field in [("中文", "CK_MB（项目待核实）"), ("English", "CK_MB (assay unverified)")]:
+            self.app.selectbox[0].select(language).run()
+            self.assertIn(field, self.app.number_input[1].label)
+            captions = " ".join(n.value for n in self.app.caption)
+            for old in ("适用于初诊前列腺增生", "按回车更新结果", "请填总 CK",
+                        "For research in men initially", "Enter total CK", "Press Enter to update"):
+                self.assertNotIn(old, captions)
+            self.assertIn("3.64%", self.results()[0])
+
     def test_examples_and_language(self):
         app = self.app
         self.check_result("低风险", "3.64%", "低于 4")
